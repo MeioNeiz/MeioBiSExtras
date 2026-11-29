@@ -3,7 +3,7 @@
 For Forever Leveling BiS: its tooltips compare without holding Shift, and its verdicts show
 on your Character frame.
 
-For WoW Forever.
+For WoW Forever. Does one job: adds to Forever Leveling BiS, which it needs.
 
 ![Forever Leveling BiS's Best in slot list, the mouse on Death Prophet Spine: before, only
 its tooltip; with Meio BiS Extras, the Healer's Staff you wear beside it, without holding
@@ -27,7 +27,7 @@ With a one-off patch to Forever Leveling BiS (below):
 ![The Character frame with each slot's standing on its icon: BiS, or a % of the best you can
 get now, such as 28% on the helm](docs/slots.png)
 
-Settings: Esc > Options > AddOns > MeioBiSExtras.
+Settings: Esc > Options > AddOns > MeioBiSExtras. New extras start off.
 
 - `/bisorder <sources>`: list these first on Best in slot, e.g. `/bisorder quest boe`
   (quest, dungeon, crafted, boe, vendor, pvp); `/reload` to apply
