@@ -1,27 +1,40 @@
 Title: Forever Leveling BiS verdicts reachable, its tooltip block can hand over (for MeioTooltips)
 Why: the item tooltip block (logo header, boxes, bars, bobbing arrow) doesn't read like the game's
-own tooltip. MeioTooltips draws the same verdict as plain lines of the game's tooltip instead, but
-the per-spec verdicts (score, gain, standing, off specs) come from Lines and Verdict, local to
-Tooltip.lua. API.GetVerdicts hands out copies; API.blockOff = true (MeioTooltips sets it) stops
-the block on the game's tooltips. The addon's own window keeps its block.
+own tooltip. MeioTooltips draws the same verdict as plain lines of the game's tooltip instead, and
+MeioBiSExtras the main spec's standing on Character slots, but the per-spec verdicts (score, gain,
+standing, off specs) come from Lines and Verdict, local to Tooltip.lua. API.GetVerdicts hands out
+copies (`at`: which copy, so a worn ring isn't judged as a second one; API.ShowsWorn reads it off a
+tooltip); API.blockOff = true (MeioTooltips sets it) stops the block on the game's tooltips (a wish
+list's line still shows). The addon's own window keeps its block.
 
 === FILE ForeverLevelingBiS\Tooltip.lua
 --- OLD
-function Tip.AddBlock(tooltip, id, link, p)
+function Tip.AddBlock(tooltip, id, link, p, at)
     p = p or ns.GetPlayer()
 --- NEW
 Tip.Lines = Lines -- LOCAL FIX: for API.GetVerdicts
 
-function Tip.AddBlock(tooltip, id, link, p)
+function Tip.AddBlock(tooltip, id, link, p, at)
     p = p or ns.GetPlayer()
 === END
 
 === FILE ForeverLevelingBiS\Tooltip.lua
 --- OLD
-    if not (ns.db and ns.charDB) or ns.db.tooltip == false or FromWindow(tooltip) then return end
+    local block = id and Tip.AddBlock(tooltip, id, link, nil, TipSpot(tooltip, data))
 --- NEW
-    if not (ns.db and ns.charDB) or ns.db.tooltip == false or FromWindow(tooltip) then return end
-    if ForeverLevelingBiS_API.blockOff then return end -- LOCAL FIX: TooltipFold draws it
+    -- LOCAL FIX: TooltipFold draws the block (API.blockOff); the wish list's line stays
+    local api = ForeverLevelingBiS_API
+    local block = id and not (api and api.blockOff)
+        and Tip.AddBlock(tooltip, id, link, nil, TipSpot(tooltip, data))
+=== END
+
+=== FILE ForeverLevelingBiS\Tooltip.lua
+--- OLD
+local function Annotate(tooltip, data)
+--- NEW
+Tip.TipSpot = TipSpot -- LOCAL FIX: for API.ShowsWorn
+
+local function Annotate(tooltip, data)
 === END
 
 === FILE ForeverLevelingBiS\API.lua
@@ -31,18 +44,30 @@ function API.IsUpgrade(link) return ns.API.IsUpgrade(link) end
 function API.IsUpgrade(link) return ns.API.IsUpgrade(link) end
 
 -- LOCAL FIX: TooltipFold draws the tooltip block's verdicts as lines of the game's tooltip.
--- -> main, offs: each { label (the spec's), slotLabel, score, delta, base, empty, worn, have,
--- unlock, rank, ratio, slots, best, reason, cant, loading, vs, bothHands, laterRank,
--- laterRatio, laterLabel, laterBest }; nil when not gear
-local VERDICT_FIELDS = { "score", "total", "delta", "base", "empty", "worn", "unlock", "rank",
-    "ratio", "slots", "reason", "cant", "loading", "laterRank", "laterRatio", "laterLabel",
-    "laterBest" }
+-- GetVerdicts(link, at): `at` true for the very item you wear (a Character slot's), or
+-- ShowsWorn(tooltip, link) for a tooltip's (where its item is); else another copy of a ring,
+-- trinket or one-hander you wear is judged as a second one.
+-- -> main, offs: each { label (the spec's), slotLabel, score, total, delta, base, empty, worn,
+-- have, copy, unlock, rank, ratio, slots, pick, lighter, best, reason, cant, loading, vs,
+-- bothHands, laterRank, laterRatio, laterLabel, laterBest }; nil when not gear
+local VERDICT_FIELDS = { "score", "total", "delta", "base", "empty", "worn", "copy", "unlock",
+    "rank", "ratio", "slots", "pick", "lighter", "reason", "cant", "loading", "laterRank",
+    "laterRatio", "laterLabel", "laterBest" }
 
 local function VerdictCopy(v)
     local r, L = v.r, ns.L
     local out = { label = v.label, slotLabel = r.label }
     for _, k in ipairs(VERDICT_FIELDS) do out[k] = r[k] end
-    out.best = r.rank ~= nil and r.rank <= (r.slots or 1) and not r.unlock
+    -- (rings, trinkets and hands keep the replaced item's score in their best option)
+    if out.base == nil and r.best then out.base = r.best.base end
+    -- (as Tooltip.lua's IsBest: the whole-set pick where one was made)
+    if r.unlock or r.lighter then
+        out.best = false
+    elseif r.pick ~= nil then
+        out.best = r.pick
+    else
+        out.best = r.rank ~= nil and r.rank <= (r.slots or 1)
+    end
     if v.source == "bags" then
         out.have = L["Best you have"]
     elseif type(v.source) == "number" then
@@ -50,20 +75,26 @@ local function VerdictCopy(v)
     else
         out.have = L["Equipped"]
     end
-    if r.vs then
+    if r.vs and r.vs[1] then
         out.bothHands = #r.vs > 1
         if not out.bothHands then out.vs = ns.WornItemName(r.vs[1]) end
     end
     return out
 end
 
-function API.GetVerdicts(link)
+function API.GetVerdicts(link, at)
     local id, itemLink = ItemArgs(link)
     if not (id and ns.charDB) then return nil end
-    local main, offs = ns.Tooltip.Lines(id, itemLink, ns.GetPlayer())
+    local main, offs = ns.Tooltip.Lines(id, itemLink, ns.GetPlayer(), at)
     if not main then return nil end
     local list = {}
     for i, o in ipairs(offs) do list[i] = VerdictCopy(o) end
     return VerdictCopy(main), list
+end
+
+-- Where `tooltip`'s item is (Tooltip.lua's TipSpot), as GetVerdicts' `at`; nil for a link or
+-- a quest's reward. A table FLBiS reuses on every fill: pass it on at once, don't keep it.
+function API.ShowsWorn(tooltip, link)
+    return ItemArgs(link) ~= nil and ns.Tooltip.TipSpot(tooltip) or nil
 end
 === END
